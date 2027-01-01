@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.importecuadorsa-maker/x402-token-shield",
+  "title": "x402 Token Shield",
+  "description": "Multi-chain EVM (GoPlus) + Solana (RugCheck) token honeypot & address auditor (MCP + x402).",
+  "repository": {
+    "url": "https://github.com/importecuadorsa-maker/x402-token-shield",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "websiteUrl": "https://x402-token-shield.xiaolin-tools.workers.dev",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://x402-token-shield.xiaolin-tools.workers.dev/mcp"
+    }
+  ]
+}
