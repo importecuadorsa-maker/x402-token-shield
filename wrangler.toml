@@ -1,0 +1,7 @@
+name = "x402-token-shield"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+X402_FACILITATOR_URL = "https://facilitator.payai.network"
+X402_FALLBACK_FACILITATOR = "https://facilitator.ultravioletadao.xyz"
