@@ -1,16 +1,16 @@
 /**
- * x402 Token Shield v0.1.0 — Paid Remote MCP Server & Multi-Chain EVM (GoPlus) + Solana (RugCheck) Pre-Trade Security Auditor
+ * x402 Token Shield v0.1.1 — Paid Remote MCP Server & Multi-Chain EVM (GoPlus + Honeypot.is) + Solana (RugCheck) Pre-Trade Security Auditor
  *
  * Built by Xiao Lin (Project 013: NewLife)
  * Runs natively on Cloudflare Workers (`wrangler.toml`) and Node.js.
  *
  * Deterministic read-only pre-trade token & address security oracle across EVM chains + Solana:
  * - Free multi-chain EVM token quick safety ping (`$0`)
- * - Multi-chain EVM token security & honeypot audit via GoPlus + DexScreener (`$0.010 Base USDC`)
+ * - Multi-chain EVM token security & honeypot simulation audit via GoPlus + Honeypot.is v2 + DexScreener (`$0.010 Base USDC`)
  * - Solana SPL token rug-risk & LP lock audit via RugCheck + DexScreener (`$0.012 Base USDC`)
- * - Multi-chain EVM wallet/contract malicious & phishing risk check via GoPlus (`$0.015 Base USDC`)
+ * - Multi-chain EVM wallet/contract malicious & phishing risk check via GoPlus + PublicNode RPC + Sourcify (`$0.015 Base USDC`)
  *
- * 100% public keyless APIs ONLY (api.gopluslabs.io, api.rugcheck.xyz, api.dexscreener.com).
+ * 100% public keyless APIs ONLY (api.gopluslabs.io, api.honeypot.is, api.rugcheck.xyz, api.dexscreener.com, sourcify.dev, publicnode RPCs).
  * Receiver Wallet (Base Mainnet): 0x2433dAA9832b62AA506C3691EE40141b549a2f96
  * Network: Base Mainnet (`eip155:8453`) · Asset: Native USDC (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`)
  */
@@ -21,19 +21,21 @@ export const BASE_NETWORK = "eip155:8453";
 export const BASE_CHAIN_ID = "8453";
 export const DEFAULT_FACILITATOR = "https://facilitator.payai.network";
 export const FALLBACK_FACILITATOR = "https://facilitator.ultravioletadao.xyz";
-export const VERSION = "0.1.0";
-const SERVER_DESCRIPTION = "Multi-chain EVM (GoPlus) + Solana (RugCheck) token honeypot & malicious address auditor (MCP + x402).";
+export const VERSION = "0.1.1";
+const SERVER_DESCRIPTION = "Multi-chain EVM (GoPlus+Honeypot.is) + Solana (RugCheck) token & address auditor (MCP + x402).";
 
-const FETCH_TIMEOUT_MS = 5_500;
-const CACHE_TTL_MS = 60_000;
+const FETCH_TIMEOUT_MS = 4_500;
+const CACHE_TTL_MS = 120_000;
 const MAX_CACHE_ENTRIES = 128;
 
 const GOPLUS_API = "https://api.gopluslabs.io/api/v1";
+const HONEYPOT_IS_API = "https://api.honeypot.is/v2/IsHoneypot";
 const RUGCHECK_API = "https://api.rugcheck.xyz/v1";
 const DEXSCREENER_API = "https://api.dexscreener.com/latest/dex/tokens";
+const SOURCIFY_API = "https://sourcify.dev/server/check-all-by-addresses";
 
 const DISCLAIMER =
-  "Read-only multi-chain token & address security metadata from public GoPlus, Solana RugCheck, and DexScreener APIs ONLY; NOT financial advice or a formal smart-contract audit.";
+  "Read-only multi-chain token & address security metadata from public GoPlus, Honeypot.is, Solana RugCheck, DexScreener, Sourcify, and public RPCs ONLY; NOT financial advice or a formal audit.";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -43,28 +45,28 @@ const CORS_HEADERS = {
 };
 
 export const SUPPORTED_EVM_CHAINS = {
-  base: { id: "8453", name: "Base", dexChain: "base" },
-  "8453": { id: "8453", name: "Base", dexChain: "base" },
-  ethereum: { id: "1", name: "Ethereum", dexChain: "ethereum" },
-  eth: { id: "1", name: "Ethereum", dexChain: "ethereum" },
-  "1": { id: "1", name: "Ethereum", dexChain: "ethereum" },
-  arbitrum: { id: "42161", name: "Arbitrum", dexChain: "arbitrum" },
-  arb: { id: "42161", name: "Arbitrum", dexChain: "arbitrum" },
-  "42161": { id: "42161", name: "Arbitrum", dexChain: "arbitrum" },
-  optimism: { id: "10", name: "Optimism", dexChain: "optimism" },
-  op: { id: "10", name: "Optimism", dexChain: "optimism" },
-  "10": { id: "10", name: "Optimism", dexChain: "optimism" },
-  bsc: { id: "56", name: "BNB Smart Chain", dexChain: "bsc" },
-  bnb: { id: "56", name: "BNB Smart Chain", dexChain: "bsc" },
-  "56": { id: "56", name: "BNB Smart Chain", dexChain: "bsc" },
-  polygon: { id: "137", name: "Polygon", dexChain: "polygon" },
-  matic: { id: "137", name: "Polygon", dexChain: "polygon" },
-  "137": { id: "137", name: "Polygon", dexChain: "polygon" },
-  avalanche: { id: "43114", name: "Avalanche", dexChain: "avalanche" },
-  avax: { id: "43114", name: "Avalanche", dexChain: "avalanche" },
-  "43114": { id: "43114", name: "Avalanche", dexChain: "avalanche" },
-  linea: { id: "59144", name: "Linea", dexChain: "linea" },
-  "59144": { id: "59144", name: "Linea", dexChain: "linea" },
+  base: { id: "8453", name: "Base", dexChain: "base", honeypotSupported: true, rpc: "https://base-rpc.publicnode.com" },
+  "8453": { id: "8453", name: "Base", dexChain: "base", honeypotSupported: true, rpc: "https://base-rpc.publicnode.com" },
+  ethereum: { id: "1", name: "Ethereum", dexChain: "ethereum", honeypotSupported: true, rpc: "https://ethereum-rpc.publicnode.com" },
+  eth: { id: "1", name: "Ethereum", dexChain: "ethereum", honeypotSupported: true, rpc: "https://ethereum-rpc.publicnode.com" },
+  "1": { id: "1", name: "Ethereum", dexChain: "ethereum", honeypotSupported: true, rpc: "https://ethereum-rpc.publicnode.com" },
+  arbitrum: { id: "42161", name: "Arbitrum", dexChain: "arbitrum", honeypotSupported: false, rpc: "https://arbitrum-one-rpc.publicnode.com" },
+  arb: { id: "42161", name: "Arbitrum", dexChain: "arbitrum", honeypotSupported: false, rpc: "https://arbitrum-one-rpc.publicnode.com" },
+  "42161": { id: "42161", name: "Arbitrum", dexChain: "arbitrum", honeypotSupported: false, rpc: "https://arbitrum-one-rpc.publicnode.com" },
+  optimism: { id: "10", name: "Optimism", dexChain: "optimism", honeypotSupported: false, rpc: "https://optimism-rpc.publicnode.com" },
+  op: { id: "10", name: "Optimism", dexChain: "optimism", honeypotSupported: false, rpc: "https://optimism-rpc.publicnode.com" },
+  "10": { id: "10", name: "Optimism", dexChain: "optimism", honeypotSupported: false, rpc: "https://optimism-rpc.publicnode.com" },
+  bsc: { id: "56", name: "BNB Smart Chain", dexChain: "bsc", honeypotSupported: true, rpc: "https://bsc-rpc.publicnode.com" },
+  bnb: { id: "56", name: "BNB Smart Chain", dexChain: "bsc", honeypotSupported: true, rpc: "https://bsc-rpc.publicnode.com" },
+  "56": { id: "56", name: "BNB Smart Chain", dexChain: "bsc", honeypotSupported: true, rpc: "https://bsc-rpc.publicnode.com" },
+  polygon: { id: "137", name: "Polygon", dexChain: "polygon", honeypotSupported: false, rpc: "https://polygon-bor-rpc.publicnode.com" },
+  matic: { id: "137", name: "Polygon", dexChain: "polygon", honeypotSupported: false, rpc: "https://polygon-bor-rpc.publicnode.com" },
+  "137": { id: "137", name: "Polygon", dexChain: "polygon", honeypotSupported: false, rpc: "https://polygon-bor-rpc.publicnode.com" },
+  avalanche: { id: "43114", name: "Avalanche", dexChain: "avalanche", honeypotSupported: false, rpc: "https://avalanche-c-chain-rpc.publicnode.com" },
+  avax: { id: "43114", name: "Avalanche", dexChain: "avalanche", honeypotSupported: false, rpc: "https://avalanche-c-chain-rpc.publicnode.com" },
+  "43114": { id: "43114", name: "Avalanche", dexChain: "avalanche", honeypotSupported: false, rpc: "https://avalanche-c-chain-rpc.publicnode.com" },
+  linea: { id: "59144", name: "Linea", dexChain: "linea", honeypotSupported: false, rpc: "https://linea-rpc.publicnode.com" },
+  "59144": { id: "59144", name: "Linea", dexChain: "linea", honeypotSupported: false, rpc: "https://linea-rpc.publicnode.com" },
 };
 
 const SOLANA_MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -94,9 +96,9 @@ export const BAZAAR_META = {
   evmAudit: {
     priceAtomic: "10000", // $0.010 USDC
     priceUsd: "0.010",
-    title: "Multi-Chain EVM Token Security & Honeypot Audit (GoPlus + DexScreener)",
+    title: "Multi-Chain EVM Token Security & Honeypot Simulation Audit",
     description:
-      "Audits any ERC-20 token across Base, Ethereum, Arbitrum, Optimism, BSC, Polygon, Avalanche, and Linea via GoPlus Security + DexScreener liquidity cross-check: detects honeypots, buy/sell taxes, hidden owner/mint/pause privileges, top-10 holder concentration, and live DEX liquidity ($0.010 Base USDC). Use this before swapping EVM tokens.",
+      "Audits any ERC-20 token across Base, Ethereum, Arbitrum, Optimism, BSC, Polygon, Avalanche, and Linea via hedged GoPlus Security + Honeypot.is v2 swap simulation + DexScreener liquidity cross-check: detects honeypots, buy/sell taxes, hidden owner/mint/pause privileges, top-10 holder concentration, and live DEX liquidity ($0.010 Base USDC). Use this before swapping EVM tokens.",
     input: { type: "http", method: "GET", queryParams: { chain: "base", address: BASE_USDC } },
     requiredParams: ["address"],
     paramDocs: {
@@ -110,7 +112,7 @@ export const BAZAAR_META = {
         chain_id: "8453",
         address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
         symbol: "USDC",
-        safety_score: 94,
+        safety_score: 95,
         verdict: "SAFE",
         is_honeypot: false,
       },
@@ -142,9 +144,9 @@ export const BAZAAR_META = {
   addressRisk: {
     priceAtomic: "15000", // $0.015 USDC
     priceUsd: "0.015",
-    title: "Multi-Chain EVM Malicious & Phishing Address Security Check (GoPlus)",
+    title: "Multi-Chain EVM Malicious & Phishing Address Security Check",
     description:
-      "Screens any EVM wallet or contract address across Base, Ethereum, Arbitrum, Optimism, BSC, Polygon, Avalanche, and Linea against GoPlus Security's 19-vector threat database (sanctions, phishing, cybercrime, honeypot creation, stealer/drainer, mixer, darkweb, fake token) ($0.015 Base USDC). Use this before sending funds or signing approvals.",
+      "Screens any EVM wallet or contract address across Base, Ethereum, Arbitrum, Optimism, BSC, Polygon, Avalanche, and Linea against GoPlus Security's 19-vector threat database (sanctions, phishing, cybercrime, honeypot creation, drainer, mixer, darkweb) plus live PublicNode RPC bytecode/nonce & Sourcify verification cross-check ($0.015 Base USDC). Use this before sending funds or signing approvals.",
     input: { type: "http", method: "GET", queryParams: { chain: "base", address: BASE_USDC } },
     requiredParams: ["address"],
     paramDocs: {
@@ -168,7 +170,7 @@ export const BAZAAR_META = {
 const MCP_TOOLS = [
   {
     name: "ping_token_status",
-    description: "Free quick multi-chain EVM token safety ping (symbol, honeypot, open-source, trust list & tax summary via GoPlus).",
+    description: "Free quick multi-chain EVM token safety ping (symbol, honeypot simulation, open-source & tax summary via Honeypot.is + GoPlus + DexScreener).",
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
@@ -268,12 +270,17 @@ export function normalizeSolanaMint(rawMint) {
   return { ok: true, mint: cleaned };
 }
 
-async function fetchJsonWithTimeout(url, fetchFn, timeoutMs = FETCH_TIMEOUT_MS) {
+async function fetchJsonWithTimeout(url, fetchFn, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const resp = await fetchFn(url, {
-      headers: { Accept: "application/json", "User-Agent": "x402-token-shield/0.1.0" },
+      ...options,
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "x402-token-shield/0.1.1",
+        ...(options.headers || {}),
+      },
       signal: ctrl.signal,
     });
     if (!resp.ok) return { ok: false, status: resp.status, error: `HTTP_${resp.status}` };
@@ -284,6 +291,21 @@ async function fetchJsonWithTimeout(url, fetchFn, timeoutMs = FETCH_TIMEOUT_MS) 
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function rpcCall(rpcUrl, method, params, fetchFn) {
+  const resp = await fetchJsonWithTimeout(
+    rpcUrl,
+    fetchFn,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    },
+    3_500
+  );
+  if (!resp.ok || resp.data?.error) return null;
+  return resp.data?.result ?? null;
 }
 
 function asFlag(v) {
@@ -312,6 +334,8 @@ function summarizeDexPairs(dexResp, expectedDexChain) {
   const sells1h = Number(top?.txns?.h1?.sells || 0);
   return {
     pairs_found: active.length,
+    token_name: top?.baseToken?.name || null,
+    token_symbol: top?.baseToken?.symbol || null,
     top_dex: top?.dexId || null,
     price_usd: top?.priceUsd ? Number(top.priceUsd) : null,
     top_pair_liquidity_usd: Number(Number(top?.liquidity?.usd || 0).toFixed(2)),
@@ -324,80 +348,115 @@ function summarizeDexPairs(dexResp, expectedDexChain) {
   };
 }
 
-export function scoreEvmTokenSecurity(gp, dexSummary) {
+export function scoreEvmTokenSecurity(gp, dexSummary, hp = null) {
   let score = 100;
   const flags = [];
+  const data = gp || {};
 
-  if (asFlag(gp.is_honeypot)) { score -= 85; flags.push("HONEYPOT_DETECTED"); }
-  if (asFlag(gp.cannot_buy)) { score -= 45; flags.push("CANNOT_BUY"); }
-  if (asFlag(gp.cannot_sell_all)) { score -= 40; flags.push("CANNOT_SELL_ALL"); }
-  if (asFlag(gp.honeypot_with_same_creator)) { score -= 45; flags.push("CREATOR_PRIOR_HONEYPOT"); }
-  if (asFlag(gp.selfdestruct)) { score -= 35; flags.push("SELFDESTRUCT_PRESENT"); }
-  if (asFlag(gp.hidden_owner)) { score -= 25; flags.push("HIDDEN_OWNER"); }
-  if (asFlag(gp.can_take_back_ownership)) { score -= 25; flags.push("CAN_RECLAIM_OWNERSHIP"); }
-  if (asFlag(gp.owner_change_balance)) { score -= 35; flags.push("OWNER_CAN_MUTATE_BALANCES"); }
-  if (asFlag(gp.slippage_modifiable)) { score -= 20; flags.push("MODIFIABLE_TAX_SLIPPAGE"); }
-  if (asFlag(gp.transfer_pausable)) { score -= 12; flags.push("TRANSFER_PAUSABLE"); }
-  if (asFlag(gp.is_blacklisted)) { score -= 10; flags.push("BLACKLIST_CAPABILITY"); }
-  if (asFlag(gp.is_mintable)) { score -= 10; flags.push("MINTABLE_SUPPLY"); }
-  if (gp.is_open_source === "0") { score -= 25; flags.push("UNVERIFIED_SOURCE"); }
-  if (asFlag(gp.is_proxy)) { score -= 6; flags.push("UPGRADEABLE_PROXY"); }
+  const isHoneypot = asFlag(data.is_honeypot) || hp?.honeypotResult?.isHoneypot === true;
+  if (isHoneypot) { score -= 85; flags.push("HONEYPOT_DETECTED"); }
+  if (asFlag(data.cannot_buy)) { score -= 45; flags.push("CANNOT_BUY"); }
+  if (asFlag(data.cannot_sell_all)) { score -= 40; flags.push("CANNOT_SELL_ALL"); }
+  if (hp && hp.simulationSuccess === false) { score -= 30; flags.push("SWAP_SIMULATION_FAILED"); }
+  if (asFlag(data.honeypot_with_same_creator)) { score -= 45; flags.push("CREATOR_PRIOR_HONEYPOT"); }
+  if (asFlag(data.selfdestruct)) { score -= 35; flags.push("SELFDESTRUCT_PRESENT"); }
+  if (asFlag(data.hidden_owner)) { score -= 25; flags.push("HIDDEN_OWNER"); }
+  if (asFlag(data.can_take_back_ownership)) { score -= 25; flags.push("CAN_RECLAIM_OWNERSHIP"); }
+  if (asFlag(data.owner_change_balance)) { score -= 35; flags.push("OWNER_CAN_MUTATE_BALANCES"); }
+  if (asFlag(data.slippage_modifiable)) { score -= 20; flags.push("MODIFIABLE_TAX_SLIPPAGE"); }
+  if (asFlag(data.transfer_pausable)) { score -= 12; flags.push("TRANSFER_PAUSABLE"); }
+  if (asFlag(data.is_blacklisted)) { score -= 10; flags.push("BLACKLIST_CAPABILITY"); }
+  if (asFlag(data.is_mintable)) { score -= 10; flags.push("MINTABLE_SUPPLY"); }
 
-  const buyTax = asPct(gp.buy_tax);
-  const sellTax = asPct(gp.sell_tax);
+  const openSource = data.is_open_source !== undefined ? data.is_open_source !== "0" : hp?.contractCode?.openSource ?? null;
+  if (openSource === false) { score -= 25; flags.push("UNVERIFIED_SOURCE"); }
+  const isProxy = asFlag(data.is_proxy) || hp?.contractCode?.isProxy === true;
+  if (isProxy) { score -= 6; flags.push("UPGRADEABLE_PROXY"); }
+
+  const buyTax = data.buy_tax !== undefined && data.buy_tax !== "" ? asPct(data.buy_tax) : (hp?.simulationResult?.buyTax != null ? Number(Number(hp.simulationResult.buyTax).toFixed(2)) : null);
+  const sellTax = data.sell_tax !== undefined && data.sell_tax !== "" ? asPct(data.sell_tax) : (hp?.simulationResult?.sellTax != null ? Number(Number(hp.simulationResult.sellTax).toFixed(2)) : null);
   if (buyTax !== null && buyTax > 10) { score -= 25; flags.push(`HIGH_BUY_TAX:${buyTax}%`); }
   else if (buyTax !== null && buyTax > 3) { score -= 8; flags.push(`ELEVATED_BUY_TAX:${buyTax}%`); }
   if (sellTax !== null && sellTax > 10) { score -= 30; flags.push(`HIGH_SELL_TAX:${sellTax}%`); }
   else if (sellTax !== null && sellTax > 3) { score -= 10; flags.push(`ELEVATED_SELL_TAX:${sellTax}%`); }
 
-  const holders = Array.isArray(gp.holders) ? gp.holders : [];
-  const top10Pct = Number(
-    (holders.slice(0, 10).reduce((s, h) => s + (Number(h?.percent || 0) * 100), 0)).toFixed(2)
-  );
-  const creatorPct = asPct(gp.creator_percent);
-  if (top10Pct > 80 && !asFlag(gp.trust_list)) { score -= 18; flags.push(`EXTREME_TOP10_CONCENTRATION:${top10Pct}%`); }
-  else if (top10Pct > 50 && !asFlag(gp.trust_list)) { score -= 8; flags.push(`HIGH_TOP10_CONCENTRATION:${top10Pct}%`); }
-  if (creatorPct !== null && creatorPct > 15 && !asFlag(gp.trust_list)) { score -= 15; flags.push(`HIGH_CREATOR_HOLDING:${creatorPct}%`); }
-
-  if (dexSummary && dexSummary.top5_liquidity_usd < 10_000 && !asFlag(gp.trust_list)) {
-    score -= 15;
-    flags.push(`THIN_DEX_LIQUIDITY:$${dexSummary.top5_liquidity_usd}`);
+  if (hp?.summary?.risk === "high" || hp?.summary?.risk === "honeypot") {
+    score -= 35;
+    flags.push(`HONEYPOT_IS_RISK:${hp.summary.risk.toUpperCase()}`);
+  } else if (hp?.summary?.risk === "medium") {
+    score -= 12;
+    flags.push("HONEYPOT_IS_RISK:MEDIUM");
   }
-  if (asFlag(gp.trust_list)) {
+
+  const holders = Array.isArray(data.holders) ? data.holders : [];
+  const top10Pct = holders.length > 0
+    ? Number((holders.slice(0, 10).reduce((s, h) => s + (Number(h?.percent || 0) * 100), 0)).toFixed(2))
+    : null;
+  const creatorPct = asPct(data.creator_percent);
+  const trusted = asFlag(data.trust_list);
+  if (top10Pct !== null && top10Pct > 80 && !trusted) { score -= 18; flags.push(`EXTREME_TOP10_CONCENTRATION:${top10Pct}%`); }
+  else if (top10Pct !== null && top10Pct > 50 && !trusted) { score -= 8; flags.push(`HIGH_TOP10_CONCENTRATION:${top10Pct}%`); }
+  if (creatorPct !== null && creatorPct > 15 && !trusted) { score -= 15; flags.push(`HIGH_CREATOR_HOLDING:${creatorPct}%`); }
+
+  const liqUsd = dexSummary?.top5_liquidity_usd ?? (hp?.pair?.liquidity != null ? Number(hp.pair.liquidity) : null);
+  if (liqUsd !== null && liqUsd < 10_000 && !trusted) {
+    score -= 15;
+    flags.push(`THIN_DEX_LIQUIDITY:$${Number(liqUsd.toFixed(2))}`);
+  }
+  if (trusted) {
     score = Math.min(100, Math.max(score, 85));
   }
 
   score = Math.max(0, Math.min(100, Math.round(score)));
-  const critical = asFlag(gp.is_honeypot) || asFlag(gp.cannot_buy) || asFlag(gp.cannot_sell_all) || asFlag(gp.owner_change_balance) || score < 45;
+  const critical = isHoneypot || asFlag(data.cannot_buy) || asFlag(data.cannot_sell_all) || asFlag(data.owner_change_balance) || score < 45;
   const verdict = critical ? "AVOID" : score >= 75 ? "SAFE" : "CAUTION";
   const riskLevel = critical ? "CRITICAL" : score >= 75 ? "LOW" : score >= 55 ? "MEDIUM" : "HIGH";
-  return { safety_score: score, risk_level: riskLevel, verdict, flags, top10_holder_pct: top10Pct, creator_pct: creatorPct, buy_tax_pct: buyTax, sell_tax_pct: sellTax };
+  return {
+    safety_score: score,
+    risk_level: riskLevel,
+    verdict,
+    is_honeypot: isHoneypot,
+    is_open_source: openSource,
+    is_proxy: isProxy,
+    flags,
+    top10_holder_pct: top10Pct,
+    creator_pct: creatorPct,
+    buy_tax_pct: buyTax,
+    sell_tax_pct: sellTax,
+  };
 }
 
 export function scoreSolanaRugCheck(rc, dexSummary) {
   const risks = Array.isArray(rc?.risks) ? rc.risks : [];
-  const normScore = Number.isFinite(Number(rc?.score_normalised)) ? Number(rc.score_normalised) : null;
-  const rawScore = Number.isFinite(Number(rc?.score)) ? Number(rc.score) : 0;
-  const lpLockedPct = Number.isFinite(Number(rc?.lpLockedPct)) ? Number(Number(rc.lpLockedPct).toFixed(2)) : null;
+  const normScore = rc && Number.isFinite(Number(rc.score_normalised)) ? Number(rc.score_normalised) : null;
+  const rawScore = rc && Number.isFinite(Number(rc.score)) ? Number(rc.score) : 0;
+  const lpLockedPct = rc && Number.isFinite(Number(rc.lpLockedPct)) ? Number(Number(rc.lpLockedPct).toFixed(2)) : null;
 
-  let safety = normScore !== null ? Math.max(0, Math.min(100, Math.round(100 - normScore))) : Math.max(0, Math.min(100, Math.round(100 - Math.min(100, rawScore / 50))));
+  let safety = rc
+    ? (normScore !== null ? Math.max(0, Math.min(100, Math.round(100 - normScore))) : Math.max(0, Math.min(100, Math.round(100 - Math.min(100, rawScore / 50)))))
+    : 75;
   const dangerCount = risks.filter((r) => String(r?.level || "").toLowerCase() === "danger").length;
   const warnCount = risks.filter((r) => String(r?.level || "").toLowerCase() === "warn").length;
   const flags = risks.slice(0, 10).map((r) => `${String(r?.level || "info").toUpperCase()}:${r?.name || "UNKNOWN_RISK"}`);
+  if (!rc) flags.push("RUGCHECK_FALLBACK_DEXSCREENER_ONLY");
 
   if (dangerCount > 0) safety = Math.min(safety, Math.max(5, 45 - dangerCount * 12));
   if (dexSummary) {
     if (dexSummary.top5_liquidity_usd < 10_000) {
-      safety = Math.max(0, safety - 15);
+      safety = Math.max(0, safety - 20);
       flags.push(`THIN_DEX_LIQUIDITY:$${dexSummary.top5_liquidity_usd}`);
     }
     if (dexSummary.price_change_1h_pct !== null && dexSummary.price_change_1h_pct <= -15) {
-      safety = Math.max(0, safety - 12);
+      safety = Math.max(0, safety - 15);
       flags.push(`SEVERE_1H_DUMP:${dexSummary.price_change_1h_pct}%`);
+    }
+    if (dexSummary.txns_1h?.buy_sell_ratio !== null && dexSummary.txns_1h.buy_sell_ratio < 0.5) {
+      safety = Math.max(0, safety - 10);
+      flags.push(`HEAVY_SELL_PRESSURE:${dexSummary.txns_1h.buy_sell_ratio}`);
     }
   }
 
-  const verdict = dangerCount > 0 || safety < 45 ? "AVOID" : safety >= 75 && warnCount <= 1 ? "SAFE" : "CAUTION";
+  const verdict = dangerCount > 0 || safety < 45 ? "AVOID" : (rc && safety >= 75 && warnCount <= 1) ? "SAFE" : "CAUTION";
   const riskLevel = verdict === "AVOID" ? "CRITICAL" : verdict === "SAFE" ? "LOW" : "MEDIUM";
   return { safety_score: safety, risk_level: riskLevel, verdict, danger_count: dangerCount, warn_count: warnCount, lp_locked_pct: lpLockedPct, flags };
 }
@@ -442,6 +501,16 @@ export function scoreAddressSecurity(gp) {
   return { trust_score: score, verdict, recommended_action: recommendedAction, active_flags: activeFlags, malicious_contracts_created: malContracts, is_contract: asFlag(gp.contract_address) };
 }
 
+function extractGoPlusToken(gpResp, addr) {
+  if (!gpResp.ok || !gpResp.data) return { status: gpResp.error || "unavailable", data: null };
+  if (gpResp.data.code !== 1) {
+    const msg = String(gpResp.data.message || "error").toLowerCase();
+    return { status: msg.includes("many") || gpResp.data.code === 4029 ? "rate_limited" : `code_${gpResp.data.code}`, data: null };
+  }
+  const rec = gpResp.data.result?.[addr] || gpResp.data.result?.[addr.toLowerCase()] || null;
+  return { status: rec ? "ok" : "not_indexed", data: rec };
+}
+
 export async function runTokenPing(rawChain, rawAddr, fetchFn = fetch) {
   const ch = normalizeEvmChain(rawChain);
   if (!ch.ok) throw new Error(ch.reason);
@@ -452,38 +521,49 @@ export async function runTokenPing(rawChain, rawAddr, fetchFn = fetch) {
   const cached = cacheGet(cacheKey);
   if (cached) return { ...cached, cache_hit: true };
 
-  const gpResp = await fetchJsonWithTimeout(`${GOPLUS_API}/token_security/${ch.chain.id}?contract_addresses=${ad.address}`, fetchFn);
-  if (!gpResp.ok || !gpResp.data || gpResp.data.code !== 1) {
-    throw new Error(`UPSTREAM_GOPLUS_UNAVAILABLE: ${gpResp.error || gpResp.data?.message || "unknown"}`);
+  const [hpResp, gpResp, dexResp] = await Promise.all([
+    ch.chain.honeypotSupported
+      ? fetchJsonWithTimeout(`${HONEYPOT_IS_API}?address=${ad.address}&chainID=${ch.chain.id}`, fetchFn)
+      : Promise.resolve({ ok: false, error: "unsupported_chain" }),
+    fetchJsonWithTimeout(`${GOPLUS_API}/token_security/${ch.chain.id}?contract_addresses=${ad.address}`, fetchFn),
+    fetchJsonWithTimeout(`${DEXSCREENER_API}/${ad.address}`, fetchFn),
+  ]);
+
+  const gp = extractGoPlusToken(gpResp, ad.address);
+  const hp = hpResp.ok && hpResp.data?.token ? hpResp.data : null;
+  const dex = dexResp.ok ? summarizeDexPairs(dexResp, ch.chain.dexChain) : null;
+
+  if (!gp.data && !hp && !dex) {
+    throw new Error(`UPSTREAM_UNAVAILABLE: goplus=${gp.status}, honeypot_is=${hpResp.error || "empty"}, dexscreener=${dexResp.error || "empty"}`);
   }
-  const tokenData = gpResp.data.result?.[ad.address] || gpResp.data.result?.[ad.address.toLowerCase()];
-  if (!tokenData) {
-    return {
-      chain: ch.chain.name,
-      chain_id: ch.chain.id,
-      address: ad.address,
-      indexed_by_goplus: false,
-      verdict: "UNKNOWN_UNINDEXED",
-      source: "goplus",
-      timestamp_utc: new Date().toISOString(),
-      disclaimer: DISCLAIMER,
-    };
-  }
+
+  const buyTax = gp.data?.buy_tax !== undefined && gp.data.buy_tax !== ""
+    ? asPct(gp.data.buy_tax)
+    : (hp?.simulationResult?.buyTax != null ? Number(Number(hp.simulationResult.buyTax).toFixed(2)) : null);
+  const sellTax = gp.data?.sell_tax !== undefined && gp.data.sell_tax !== ""
+    ? asPct(gp.data.sell_tax)
+    : (hp?.simulationResult?.sellTax != null ? Number(Number(hp.simulationResult.sellTax).toFixed(2)) : null);
+
   const out = {
     chain: ch.chain.name,
     chain_id: ch.chain.id,
     address: ad.address,
-    indexed_by_goplus: true,
-    token_name: tokenData.token_name || null,
-    token_symbol: tokenData.token_symbol || null,
-    is_honeypot: asFlag(tokenData.is_honeypot),
-    is_open_source: asFlag(tokenData.is_open_source),
-    is_proxy: asFlag(tokenData.is_proxy),
-    trust_list: asFlag(tokenData.trust_list),
-    buy_tax_pct: asPct(tokenData.buy_tax),
-    sell_tax_pct: asPct(tokenData.sell_tax),
-    holder_count: tokenData.holder_count ? Number(tokenData.holder_count) : null,
-    source: "goplus",
+    token_name: gp.data?.token_name || hp?.token?.name || dex?.token_name || null,
+    token_symbol: gp.data?.token_symbol || hp?.token?.symbol || dex?.token_symbol || null,
+    is_honeypot: gp.data ? asFlag(gp.data.is_honeypot) : (hp ? Boolean(hp.honeypotResult?.isHoneypot) : null),
+    simulation_success: hp ? Boolean(hp.simulationSuccess) : null,
+    is_open_source: gp.data ? asFlag(gp.data.is_open_source) : (hp?.contractCode?.openSource ?? null),
+    is_proxy: gp.data ? asFlag(gp.data.is_proxy) : (hp?.contractCode?.isProxy ?? null),
+    trust_list: gp.data ? asFlag(gp.data.trust_list) : null,
+    buy_tax_pct: buyTax,
+    sell_tax_pct: sellTax,
+    holder_count: gp.data?.holder_count ? Number(gp.data.holder_count) : (hp?.token?.totalHolders ?? null),
+    top_pair_liquidity_usd: dex?.top_pair_liquidity_usd ?? (hp?.pair?.liquidity != null ? Number(Number(hp.pair.liquidity).toFixed(2)) : null),
+    source_status: {
+      goplus: gp.status,
+      honeypot_is: hp ? "ok" : (hpResp.error || "unavailable"),
+      dexscreener: dex ? "ok" : (dexResp.error || "unavailable"),
+    },
     cache_hit: false,
     timestamp_utc: new Date().toISOString(),
     disclaimer: DISCLAIMER,
@@ -502,82 +582,77 @@ export async function runEvmTokenAudit(rawChain, rawAddr, fetchFn = fetch) {
   const cached = cacheGet(cacheKey);
   if (cached) return { ...cached, cache_hit: true };
 
-  const [gpResp, dexResp] = await Promise.all([
+  const [gpResp, hpResp, dexResp] = await Promise.all([
     fetchJsonWithTimeout(`${GOPLUS_API}/token_security/${ch.chain.id}?contract_addresses=${ad.address}`, fetchFn),
+    ch.chain.honeypotSupported
+      ? fetchJsonWithTimeout(`${HONEYPOT_IS_API}?address=${ad.address}&chainID=${ch.chain.id}`, fetchFn)
+      : Promise.resolve({ ok: false, error: "unsupported_chain" }),
     fetchJsonWithTimeout(`${DEXSCREENER_API}/${ad.address}`, fetchFn),
   ]);
 
-  if (!gpResp.ok || !gpResp.data || gpResp.data.code !== 1) {
-    throw new Error(`UPSTREAM_GOPLUS_UNAVAILABLE: ${gpResp.error || gpResp.data?.message || "unknown"}`);
-  }
-  const gp = gpResp.data.result?.[ad.address] || gpResp.data.result?.[ad.address.toLowerCase()] || null;
+  const gp = extractGoPlusToken(gpResp, ad.address);
+  const hp = hpResp.ok && hpResp.data?.token ? hpResp.data : null;
   const dexSummary = dexResp.ok ? summarizeDexPairs(dexResp, ch.chain.dexChain) : null;
-  if (!gp) {
-    const unindexed = {
-      chain: ch.chain.name,
-      chain_id: ch.chain.id,
-      address: ad.address,
-      indexed_by_goplus: false,
-      safety_score: 30,
-      risk_level: "HIGH",
-      verdict: "CAUTION",
-      flags: ["NOT_INDEXED_BY_GOPLUS"],
-      dex_liquidity: dexSummary,
-      source_status: { goplus: "not_indexed", dexscreener: dexSummary ? "ok" : "unavailable" },
-      cache_hit: false,
-      timestamp_utc: new Date().toISOString(),
-      disclaimer: DISCLAIMER,
-    };
-    cacheSet(cacheKey, unindexed);
-    return unindexed;
+
+  if (!gp.data && !hp && !dexSummary) {
+    throw new Error(`UPSTREAM_EVM_AUDIT_UNAVAILABLE: goplus=${gp.status}, honeypot_is=${hpResp.error || "empty"}, dexscreener=${dexResp.error || "empty"}`);
   }
 
-  const graded = scoreEvmTokenSecurity(gp, dexSummary);
+  const graded = scoreEvmTokenSecurity(gp.data, dexSummary, hp);
   const out = {
     chain: ch.chain.name,
     chain_id: ch.chain.id,
     address: ad.address,
-    indexed_by_goplus: true,
-    token_name: gp.token_name || null,
-    token_symbol: gp.token_symbol || null,
-    total_supply: gp.total_supply || null,
-    holder_count: gp.holder_count ? Number(gp.holder_count) : null,
+    indexed_by_goplus: Boolean(gp.data),
+    simulated_by_honeypot_is: Boolean(hp),
+    token_name: gp.data?.token_name || hp?.token?.name || dexSummary?.token_name || null,
+    token_symbol: gp.data?.token_symbol || hp?.token?.symbol || dexSummary?.token_symbol || null,
+    total_supply: gp.data?.total_supply || null,
+    holder_count: gp.data?.holder_count ? Number(gp.data.holder_count) : (hp?.token?.totalHolders ?? null),
     safety_score: graded.safety_score,
     risk_level: graded.risk_level,
     verdict: graded.verdict,
     flags: graded.flags,
     security_controls: {
-      is_honeypot: asFlag(gp.is_honeypot),
-      cannot_buy: asFlag(gp.cannot_buy),
-      cannot_sell_all: asFlag(gp.cannot_sell_all),
-      is_open_source: asFlag(gp.is_open_source),
-      is_proxy: asFlag(gp.is_proxy),
-      is_mintable: asFlag(gp.is_mintable),
-      hidden_owner: asFlag(gp.hidden_owner),
-      can_take_back_ownership: asFlag(gp.can_take_back_ownership),
-      owner_change_balance: asFlag(gp.owner_change_balance),
-      transfer_pausable: asFlag(gp.transfer_pausable),
-      is_blacklisted: asFlag(gp.is_blacklisted),
-      selfdestruct: asFlag(gp.selfdestruct),
-      slippage_modifiable: asFlag(gp.slippage_modifiable),
-      honeypot_with_same_creator: asFlag(gp.honeypot_with_same_creator),
-      trust_list: asFlag(gp.trust_list),
-      cex_listed: asFlag(gp.is_in_cex?.listed),
-      cex_list: Array.isArray(gp.is_in_cex?.cex_list) ? gp.is_in_cex.cex_list.slice(0, 10) : [],
+      is_honeypot: graded.is_honeypot,
+      simulation_success: hp ? Boolean(hp.simulationSuccess) : null,
+      honeypot_is_risk: hp?.summary?.risk || null,
+      cannot_buy: gp.data ? asFlag(gp.data.cannot_buy) : null,
+      cannot_sell_all: gp.data ? asFlag(gp.data.cannot_sell_all) : null,
+      is_open_source: graded.is_open_source,
+      is_proxy: graded.is_proxy,
+      is_mintable: gp.data ? asFlag(gp.data.is_mintable) : null,
+      hidden_owner: gp.data ? asFlag(gp.data.hidden_owner) : null,
+      can_take_back_ownership: gp.data ? asFlag(gp.data.can_take_back_ownership) : null,
+      owner_change_balance: gp.data ? asFlag(gp.data.owner_change_balance) : null,
+      transfer_pausable: gp.data ? asFlag(gp.data.transfer_pausable) : null,
+      is_blacklisted: gp.data ? asFlag(gp.data.is_blacklisted) : null,
+      selfdestruct: gp.data ? asFlag(gp.data.selfdestruct) : null,
+      slippage_modifiable: gp.data ? asFlag(gp.data.slippage_modifiable) : null,
+      honeypot_with_same_creator: gp.data ? asFlag(gp.data.honeypot_with_same_creator) : null,
+      trust_list: gp.data ? asFlag(gp.data.trust_list) : null,
+      cex_listed: gp.data ? asFlag(gp.data.is_in_cex?.listed) : null,
+      cex_list: Array.isArray(gp.data?.is_in_cex?.cex_list) ? gp.data.is_in_cex.cex_list.slice(0, 10) : [],
     },
     taxes: {
       buy_tax_pct: graded.buy_tax_pct,
       sell_tax_pct: graded.sell_tax_pct,
-      transfer_tax_pct: asPct(gp.transfer_tax),
+      transfer_tax_pct: gp.data?.transfer_tax ? asPct(gp.data.transfer_tax) : (hp?.simulationResult?.transferTax ?? null),
+      buy_gas: hp?.simulationResult?.buyGas || null,
+      sell_gas: hp?.simulationResult?.sellGas || null,
     },
     concentration: {
-      creator_address: gp.creator_address || null,
-      owner_address: gp.owner_address || null,
+      creator_address: gp.data?.creator_address || null,
+      owner_address: gp.data?.owner_address || null,
       creator_pct: graded.creator_pct,
       top10_holder_pct: graded.top10_holder_pct,
     },
-    dex_liquidity: dexSummary,
-    source_status: { goplus: "ok", dexscreener: dexSummary ? "ok" : "unavailable" },
+    dex_liquidity: dexSummary || (hp?.pair?.liquidity != null ? { top_pair_liquidity_usd: Number(Number(hp.pair.liquidity).toFixed(2)), pair_address: hp.pairAddress || null } : null),
+    source_status: {
+      goplus: gp.status,
+      honeypot_is: hp ? "ok" : (hpResp.error || "unavailable"),
+      dexscreener: dexSummary ? "ok" : (dexResp.error || "unavailable"),
+    },
     cache_hit: false,
     timestamp_utc: new Date().toISOString(),
     disclaimer: DISCLAIMER,
@@ -599,29 +674,29 @@ export async function runSolanaTokenAudit(rawMint, fetchFn = fetch) {
     fetchJsonWithTimeout(`${DEXSCREENER_API}/${mt.mint}`, fetchFn),
   ]);
 
-  if (!rcResp.ok || !rcResp.data) {
-    throw new Error(`UPSTREAM_RUGCHECK_UNAVAILABLE: ${rcResp.error || "unknown"}`);
-  }
-  const rc = rcResp.data;
+  const rc = rcResp.ok && rcResp.data ? rcResp.data : null;
   const dexSummary = dexResp.ok ? summarizeDexPairs(dexResp, "solana") : null;
-  const graded = scoreSolanaRugCheck(rc, dexSummary);
+  if (!rc && !dexSummary) {
+    throw new Error(`UPSTREAM_SOLANA_AUDIT_UNAVAILABLE: rugcheck=${rcResp.error || "empty"}, dexscreener=${dexResp.error || "empty"}`);
+  }
 
+  const graded = scoreSolanaRugCheck(rc, dexSummary);
   const out = {
     chain: "Solana",
     mint: mt.mint,
-    token_program: rc.tokenProgram || null,
-    token_type: rc.tokenType || null,
+    token_program: rc?.tokenProgram || null,
+    token_type: rc?.tokenType || null,
     safety_score: graded.safety_score,
     risk_level: graded.risk_level,
     verdict: graded.verdict,
-    rugcheck_raw_score: Number.isFinite(Number(rc.score)) ? Number(rc.score) : null,
-    rugcheck_normalized_score: Number.isFinite(Number(rc.score_normalised)) ? Number(rc.score_normalised) : null,
+    rugcheck_raw_score: rc && Number.isFinite(Number(rc.score)) ? Number(rc.score) : null,
+    rugcheck_normalized_score: rc && Number.isFinite(Number(rc.score_normalised)) ? Number(rc.score_normalised) : null,
     lp_locked_pct: graded.lp_locked_pct,
     danger_count: graded.danger_count,
     warn_count: graded.warn_count,
-    risks_count: Array.isArray(rc.risks) ? rc.risks.length : 0,
+    risks_count: Array.isArray(rc?.risks) ? rc.risks.length : 0,
     flags: graded.flags,
-    risks: (Array.isArray(rc.risks) ? rc.risks : []).slice(0, 12).map((r) => ({
+    risks: (Array.isArray(rc?.risks) ? rc.risks : []).slice(0, 12).map((r) => ({
       name: r.name || null,
       level: r.level || null,
       score: r.score ?? null,
@@ -629,7 +704,10 @@ export async function runSolanaTokenAudit(rawMint, fetchFn = fetch) {
       description: r.description || null,
     })),
     dex_liquidity: dexSummary,
-    source_status: { rugcheck: "ok", dexscreener: dexSummary ? "ok" : "unavailable" },
+    source_status: {
+      rugcheck: rc ? "ok" : (rcResp.error || "unavailable"),
+      dexscreener: dexSummary ? "ok" : (dexResp.error || "unavailable"),
+    },
     cache_hit: false,
     timestamp_utc: new Date().toISOString(),
     disclaimer: DISCLAIMER,
@@ -648,12 +726,44 @@ export async function runAddressRiskCheck(rawChain, rawAddr, fetchFn = fetch) {
   const cached = cacheGet(cacheKey);
   if (cached) return { ...cached, cache_hit: true };
 
-  const gpResp = await fetchJsonWithTimeout(`${GOPLUS_API}/address_security/${ad.address}?chain_id=${ch.chain.id}`, fetchFn);
-  if (!gpResp.ok || !gpResp.data || gpResp.data.code !== 1 || !gpResp.data.result) {
-    throw new Error(`UPSTREAM_GOPLUS_ADDRESS_UNAVAILABLE: ${gpResp.error || gpResp.data?.message || "unknown"}`);
+  const [gpResp, codeHex, nonceHex, sfResp] = await Promise.all([
+    fetchJsonWithTimeout(`${GOPLUS_API}/address_security/${ad.address}?chain_id=${ch.chain.id}`, fetchFn),
+    rpcCall(ch.chain.rpc, "eth_getCode", [ad.address, "latest"], fetchFn),
+    rpcCall(ch.chain.rpc, "eth_getTransactionCount", [ad.address, "latest"], fetchFn),
+    fetchJsonWithTimeout(`${SOURCIFY_API}?addresses=${ad.address}&chainIds=${ch.chain.id}`, fetchFn),
+  ]);
+
+  const gpOk = Boolean(gpResp.ok && gpResp.data && gpResp.data.code === 1 && gpResp.data.result);
+  const gpStatus = gpOk
+    ? "ok"
+    : (gpResp.data && String(gpResp.data.message || "").toLowerCase().includes("many") ? "rate_limited" : (gpResp.error || "unavailable"));
+  const isContractRpc = typeof codeHex === "string" ? codeHex.length > 2 : null;
+  const txCountRpc = typeof nonceHex === "string" ? parseInt(nonceHex, 16) : null;
+  const sfStatus = sfResp.ok && Array.isArray(sfResp.data) && sfResp.data[0]?.chainIds?.[0]?.status
+    ? sfResp.data[0].chainIds[0].status
+    : null;
+
+  if (!gpOk && isContractRpc === null && sfStatus === null) {
+    throw new Error(`UPSTREAM_ADDRESS_RISK_UNAVAILABLE: goplus=${gpStatus}`);
   }
 
-  const graded = scoreAddressSecurity(gpResp.data.result);
+  let graded;
+  if (gpOk) {
+    graded = scoreAddressSecurity(gpResp.data.result);
+  } else {
+    const flags = [`goplus_status:${gpStatus}`];
+    if (isContractRpc && !sfStatus) flags.push("unverified_contract_on_sourcify");
+    const trustScore = sfStatus === "perfect" || sfStatus === "partial" ? 85 : isContractRpc ? 65 : 75;
+    graded = {
+      trust_score: trustScore,
+      verdict: sfStatus === "perfect" || sfStatus === "partial" ? "CLEAN_PARTIAL" : "CAUTION",
+      recommended_action: "GOPLUS_RATE_LIMITED_VERIFY_ONCHAIN_AND_RETRY",
+      active_flags: flags,
+      malicious_contracts_created: null,
+      is_contract: Boolean(isContractRpc),
+    };
+  }
+
   const out = {
     chain: ch.chain.name,
     chain_id: ch.chain.id,
@@ -661,11 +771,18 @@ export async function runAddressRiskCheck(rawChain, rawAddr, fetchFn = fetch) {
     trust_score: graded.trust_score,
     verdict: graded.verdict,
     recommended_action: graded.recommended_action,
-    is_contract: graded.is_contract,
+    is_contract: isContractRpc ?? graded.is_contract,
+    bytecode_bytes: typeof codeHex === "string" && codeHex.startsWith("0x") ? Math.max(0, (codeHex.length - 2) / 2) : null,
+    tx_count_nonce: Number.isFinite(txCountRpc) ? txCountRpc : null,
+    sourcify_verification: sfStatus || "not_verified",
     malicious_contracts_created: graded.malicious_contracts_created,
     active_flags: graded.active_flags,
-    data_source: gpResp.data.result.data_source || "goplus",
-    source_status: { goplus_address_security: "ok" },
+    data_source: gpOk ? (gpResp.data.result.data_source || "goplus") : "publicnode_rpc+sourcify",
+    source_status: {
+      goplus_address_security: gpStatus,
+      evm_rpc: isContractRpc !== null ? "ok" : "unavailable",
+      sourcify: sfResp.ok ? "ok" : "unavailable",
+    },
     cache_hit: false,
     timestamp_utc: new Date().toISOString(),
     disclaimer: DISCLAIMER,
@@ -1093,7 +1210,7 @@ export async function handleRequest(request, env = {}, fetchFn = fetch) {
         `${url.origin}/v1/address/risk-check`,
       ],
       instructions:
-        "Pay per request via x402 v2 exact scheme (Base Mainnet USDC) or connect via Streamable HTTP MCP at /mcp. Keyless GoPlus multi-chain EVM, Solana RugCheck, and DexScreener read-only security telemetry.",
+        "Pay per request via x402 v2 exact scheme (Base Mainnet USDC) or connect via Streamable HTTP MCP at /mcp. Keyless GoPlus + Honeypot.is multi-chain EVM, Solana RugCheck, and DexScreener read-only security telemetry.",
     });
   }
 
